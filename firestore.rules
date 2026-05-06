@@ -1,0 +1,96 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} { allow read, write: if false; }
+    
+    function isValidId(id) { 
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); 
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    
+    // PUBLIC PROFILE HELPERS
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll(['username', 'balance', 'updatedAt']) 
+        && data.keys().size() == 3
+        && data.username is string && data.username.size() > 0 && data.username.size() <= 50
+        && data.balance is number
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPublicProfileUpdate(data) {
+      return data.username is string && data.username.size() > 0 && data.username.size() <= 50
+        && data.balance is number
+        && data.updatedAt == request.time;
+    }
+
+    // PRIVATE PROFILE HELPERS
+    function isValidPrivateProfile(data) {
+      return data.keys().hasAll(['email', 'createdAt'])
+        && data.keys().size() == 2
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 200
+        && data.createdAt == request.time;
+    }
+
+    function isValidPrivateProfileUpdate(data) {
+      return data.email is string && data.email.size() > 0 && data.email.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    // TRANSACTION HELPERS
+    function isValidTransaction(data, reqUserId) {
+      return data.keys().hasAll(['userId', 'type', 'title', 'amount', 'timestamp'])
+        && data.keys().size() == 5
+        && data.userId == reqUserId
+        && data.type is string && data.type.size() > 0 && data.type.size() <= 20
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 100
+        && data.amount is number
+        && data.timestamp == request.time;
+    }
+
+    match /publicProfiles/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && resource.data.balance >= 0;
+      
+      allow create: if isSignedIn() 
+        && userId == request.auth.uid 
+        && isValidId(userId)
+        && isValidPublicProfile(incoming())
+        && incoming().balance == 25000;
+        
+      allow update: if isSignedIn() 
+        && userId == request.auth.uid
+        && isValidId(userId)
+        && isValidPublicProfileUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'updatedAt', 'username']);
+    }
+
+    match /privateProfiles/{userId} {
+      allow get: if isSignedIn() && userId == request.auth.uid;
+      
+      allow create: if isSignedIn() 
+        && userId == request.auth.uid 
+        && isValidId(userId)
+        && isValidPrivateProfile(incoming())
+        && existsAfter(/databases/$(database)/documents/publicProfiles/$(request.auth.uid));
+        
+      allow update: if isSignedIn() 
+        && userId == request.auth.uid
+        && isValidId(userId)
+        && isValidPrivateProfileUpdate(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email']);
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      
+      allow create: if isSignedIn()
+        && isValidId(transactionId)
+        && isValidTransaction(incoming(), request.auth.uid)
+        && existsAfter(/databases/$(database)/documents/publicProfiles/$(request.auth.uid));
+    }
+  }
+}

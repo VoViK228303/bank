@@ -1,0 +1,52 @@
+{
+  "entities": {
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public user profile for leaderboards",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string" },
+        "balance": { "type": "number" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["username", "balance", "updatedAt"]
+    },
+    "PrivateProfile": {
+      "title": "PrivateProfile",
+      "description": "Secured user profile with PII",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "createdAt": { "type": "timestamp" }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "User transactions ledger",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "amount": { "type": "number" },
+        "timestamp": { "type": "timestamp" }
+      },
+      "required": ["userId", "type", "title", "amount", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public profiles readable by all signed-in users"
+    },
+    "/privateProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PrivateProfile" },
+      "description": "Private profiles readable only by owner"
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Global transactions list, readable by owner"
+    }
+  }
+}
